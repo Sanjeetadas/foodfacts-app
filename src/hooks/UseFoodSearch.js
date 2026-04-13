@@ -10,26 +10,46 @@ function useFoodSearch() {
     setLoading(true)
     setError(null)
 
-    try {
-      const response = await axios.get(
-        "https://world.openfoodfacts.org/cgi/search.pl",
-        {
-          params: {
-            search_terms: query,
-            json: 1,
-            page_size: 10
+    // 🔁 retry logic
+    const fetchWithRetry = async (retries = 3) => {
+      try {
+        const response = await axios.get(
+          "/api/cgi/search.pl",
+          {
+            params: {
+              search_terms: query,
+              json: 1,
+              page_size: 10
+            }
           }
-        }
-      )
+        )
 
-      const filtered = response.data.products.filter(
+        return response
+
+      } catch (err) {
+        if (retries > 0) {
+          console.log("Retrying...", retries)
+          return fetchWithRetry(retries - 1)
+        } else {
+          throw err
+        }
+      }
+    }
+
+    try {
+      const response = await fetchWithRetry()
+
+      const products = response.data.products || []
+
+      const filtered = products.filter(
         (p) => p.product_name && p.product_name.trim() !== ''
       )
 
       setResults(filtered)
 
     } catch (err) {
-      setError("Something went wrong")
+      console.error(err)
+      setError("Server busy. Please try again 💖")
       setResults([])
     } finally {
       setLoading(false)
